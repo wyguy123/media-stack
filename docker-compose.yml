@@ -1,0 +1,101 @@
+ version: '3.8'
+ 
+   services:
+     gluetun:
+       image: qmcgaw/gluetun
+       container_name: gluetun
+       cap_add:
+         - NET_ADMIN
+       devices:
+         - /dev/net/tun:/dev/net/tun
+       environment:
+         - VPN_SERVICE_PROVIDER=pia
+         - OPENVPN_USER=${PIA_USER}
+         - OPENVPN_PASSWORD=${PIA_PASSWORD}
+         - TZ=${TZ}
+         # FIX: Allows you to access the Web UIs from your local network
+         - FIREWALL_RULE_LOCAL_NETWORK=1
+       ports:
+         - "9696:9696" # Prowlarr
+         - "8080:8080" # qBittorrent
+         - "7878:7878" # Radarr
+         - "8989:8989" # Sonarr
+       restart: unless-stopped
+
+     qbittorrent:
+       image: linuxserver/qbittorrent:latest
+       container_name: qbittorrent
+       network_mode: "service:gluetun"
+       environment:
+         - PUID=${PUID}
+         - PGID=${PGID}
+         - TZ=${TZ}
+         - WEBUI_PORT=8080
+       volumes:
+         - ${MEDIA_ROOT}/qbittorrent-config:/config
+         # FIX: Internal path changed to /torrents to match Radarr/Sonarr
+         - ${MEDIA_ROOT}/torrents:/torrents
+       restart: unless-stopped
+       depends_on:
+         - gluetun
+
+     prowlarr:
+       image: ghcr.io/prowlarr/prowlarr:latest
+       container_name: prowlarr
+       network_mode: "service:gluetun"
+       environment:
+         - PUID=${PUID}
+         - PGID=${PGID}
+         - TZ=${TZ}
+       volumes:
+         - ${MEDIA_ROOT}/prowlarr-config:/config
+       restart: unless-stopped
+       depends_on:
+         - gluetun
+
+     radarr:
+       image: lscr.io/linuxserver/radarr:latest
+       container_name: radarr
+       network_mode: "service:gluetun"
+       environment:
+         - PUID=${PUID}
+         - PGID=${PGID}
+         - TZ=${TZ}
+       volumes:
+         - ${MEDIA_ROOT}/radarr-config:/config
+         - ${MEDIA_ROOT}/movies:/movies
+         - ${MEDIA_ROOT}/torrents:/torrents # FIX: Matched with qBittorrent
+       restart: unless-stopped
+       depends_on:
+         - gluetun
+
+     sonarr:
+       image: lscr.io/linuxserver/sonarr:latest
+       container_name: sonarr
+       network_mode: "service:gluetun"
+       environment:
+         - PUID=${PUID}
+         - PGID=${PGID}
+         - TZ=${TZ}
+       volumes:
+         - ${MEDIA_ROOT}/sonarr-config:/config
+         - ${MEDIA_ROOT}/tv:/tv
+         - ${MEDIA_ROOT}/torrents:/torrents # FIX: Matched with qBittorrent
+       restart: unless-stopped
+       depends_on:
+         - gluetun
+
+     jellyfin:
+       image: linuxserver/jellyfin:latest
+       container_name: jellyfin
+       environment:
+         - PUID=${PUID}
+         - PGID=${PGID}
+         - TZ=${TZ}
+       volumes:
+         - ${MEDIA_ROOT}/jellyfin-config:/config
+         - ${MEDIA_ROOT}/movies:/movies
+         - ${MEDIA_ROOT}/tv:/tv
+       ports:
+         - "8096:8096"
+       restart: unless-stopped
